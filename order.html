@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <title>สั่งซื้อบริการเพิ่มยอด</title>
+  <style>
+    body { font-family: Arial, sans-serif; background: #e6f2e6; padding: 20px; }
+    label { display: block; margin-top: 10px; font-weight: bold; }
+    select, input[type="text"], input[type="file"] {
+      width: 100%; padding: 8px; margin-top: 5px;
+      border-radius: 4px; border: 1px solid #ccc;
+    }
+    button {
+      margin-top: 20px; background: #4CAF50; color: white;
+      padding: 10px; border: none; border-radius: 5px;
+      width: 100%; font-size: 16px; cursor: pointer;
+    }
+    button:disabled { background: #aaa; cursor: not-allowed; }
+    .price { margin-top: 10px; font-weight: bold; font-size: 1.2em; color: #2e7d32; }
+    #paymentSection { display:none; margin-top:20px; padding:15px; background:#fff; border-radius:8px; }
+    #qrCode { text-align:center; margin:10px 0; }
+    img { max-width:200px; }
+  </style>
+</head>
+<body>
+
+<h2>สั่งซื้อบริการเพิ่มยอด (LINE)</h2>
+
+<label for="appSelect">เลือกแอพ</label>
+<select id="appSelect">
+  <option value="">-- เลือกแอพ --</option>
+  <option value="TikTok">TikTok</option>
+  <option value="Facebook">Facebook</option>
+</select>
+
+<label for="serviceSelect">เลือกบริการ</label>
+<select id="serviceSelect" disabled>
+  <option value="">-- กรุณาเลือกแอพก่อน --</option>
+</select>
+
+<label for="amountSelect">เลือกจำนวน</label>
+<select id="amountSelect" disabled>
+  <option value="">-- กรุณาเลือกบริการก่อน --</option>
+</select>
+
+<label for="linkInput">ใส่ลิงก์โพสต์ / โปรไฟล์</label>
+<input type="text" id="linkInput" placeholder="เช่น https://tiktok.com/@user/..." />
+
+<p class="price" id="priceDisplay">ราคาจะขึ้นเมื่อเลือกจำนวนและบริการ</p>
+
+<button id="submitBtn" disabled>แจ้งโอนเงิน</button>
+
+<!-- ส่วนการชำระเงิน -->
+<div id="paymentSection">
+  <h3>ชำระเงิน</h3>
+  <p>โปรดโอนเงินตามจำนวนด้านล่าง:</p>
+  <div id="qrCode"></div>
+  <p id="payAmount"></p>
+  
+  <label>อัปโหลดสลิปการโอน</label>
+  <input type="file" id="slipInput" accept="image/*" />
+  
+  <button id="confirmBtn" disabled>ยืนยันการโอน</button>
+</div>
+
+<script>
+  const prices = {
+    TikTok: { 'ยอดวิว': 7, 'ไลค์': 25, 'ติดตาม': 139 },
+    Facebook: { 'ติดตาม': 199 }
+  };
+
+  const amounts = {
+    'ยอดวิว': [1000,5000,10000,50000,100000,500000,1000000],
+    'ไลค์': [1000,2000,3000,4000,5000,6000,10000,20000,50000,100000],
+    'ติดตาม': [1000,2000,3000,4000,5000,6000,10000,20000,50000,100000]
+  };
+
+  const appSelect = document.getElementById('appSelect');
+  const serviceSelect = document.getElementById('serviceSelect');
+  const amountSelect = document.getElementById('amountSelect');
+  const linkInput = document.getElementById('linkInput');
+  const priceDisplay = document.getElementById('priceDisplay');
+  const submitBtn = document.getElementById('submitBtn');
+  const paymentSection = document.getElementById('paymentSection');
+  const qrCodeDiv = document.getElementById('qrCode');
+  const payAmount = document.getElementById('payAmount');
+  const slipInput = document.getElementById('slipInput');
+  const confirmBtn = document.getElementById('confirmBtn');
+
+  let selectedApp = '', selectedService = '', selectedAmount = 0, price = 0;
+
+  appSelect.addEventListener('change', () => {
+    selectedApp = appSelect.value;
+    priceDisplay.textContent = 'ราคาจะขึ้นเมื่อเลือกจำนวนและบริการ';
+    amountSelect.innerHTML = '<option value="">-- กรุณาเลือกบริการก่อน --</option>';
+    submitBtn.disabled = true;
+    linkInput.value = '';
+    serviceSelect.disabled = selectedApp === '';
+
+    if (selectedApp) {
+      let services = selectedApp === 'TikTok' ? ['ยอดวิว','ไลค์','ติดตาม'] : ['ติดตาม'];
+      serviceSelect.innerHTML = '<option value="">-- เลือกบริการ --</option>';
+      services.forEach(s => serviceSelect.innerHTML += `<option value="${s}">${s}</option>`);
+    }
+  });
+
+  serviceSelect.addEventListener('change', () => {
+    selectedService = serviceSelect.value;
+    priceDisplay.textContent = 'ราคาจะขึ้นเมื่อเลือกจำนวนและบริการ';
+    submitBtn.disabled = true;
+    linkInput.value = '';
+    amountSelect.disabled = selectedService === '';
+    if (selectedService) {
+      amountSelect.innerHTML = '<option value="">-- เลือกจำนวน --</option>';
+      amounts[selectedService].forEach(n => {
+        amountSelect.innerHTML += `<option value="${n}">${n.toLocaleString()}</option>`;
+      });
+    }
+  });
+
+  amountSelect.addEventListener('change', () => {
+    selectedAmount = parseInt(amountSelect.value) || 0;
+    updatePrice();
+  });
+
+  linkInput.addEventListener('input', () => checkCanSubmit());
+
+  function updatePrice() {
+    if (selectedApp && selectedService && selectedAmount > 0) {
+      let pricePer1000 = prices[selectedApp][selectedService];
+      price = (pricePer1000 * selectedAmount) / 1000;
+      priceDisplay.textContent = `ราคาที่ต้องชำระ: ${price.toLocaleString()} บาท`;
+      checkCanSubmit();
+    }
+  }
+
+  function checkCanSubmit() {
+    submitBtn.disabled = !(selectedApp && selectedService && selectedAmount > 0 && linkInput.value.trim() !== '');
+  }
+
+  // เมื่อกดแจ้งโอนเงิน
+  submitBtn.addEventListener('click', () => {
+    paymentSection.style.display = 'block';
+    payAmount.textContent = `จำนวนเงินที่ต้องโอน: ${price.toLocaleString()} บาท`;
+
+    // QR Code PromptPay (ใช้ Google Chart API)
+    const qrUrl = `https://chart.googleapis.com/chart?chs=200x200&cht=qr&chl=promptpay:0641564042|${price}`;
+    qrCodeDiv.innerHTML = `<img src="${qrUrl}" alt="PromptPay QR" />`;
+  });
+
+  slipInput.addEventListener('change', () => {
+    confirmBtn.disabled = slipInput.files.length === 0;
+  });
+
+  // ส่งข้อมูลออเดอร์ + สลิป
+  confirmBtn.addEventListener('click', async () => {
+    confirmBtn.disabled = true;
+    confirmBtn.textContent = "กำลังส่ง...";
+
+    const slipFile = slipInput.files[0];
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const slipBase64 = reader.result.split(',')[1];
+
+      const postData = {
+        platform: selectedApp,
+        service: selectedService,
+        amount: selectedAmount.toString(),
+        link: linkInput.value.trim(),
+        price: price.toString(),
+        promptpayNumber: '0641564042',
+        slip: slipBase64,
+        fileName: slipFile.name
+      };
+
+      const response = await fetch("YOUR_GOOGLE_SCRIPT_URL", {
+        method: "POST",
+        body: JSON.stringify(postData),
+        headers: { "Content-Type": "application/json" }
+      });
+
+      const result = await response.json();
+      if (result.result === 'success') {
+        alert("บันทึกข้อมูลเรียบร้อยแล้ว");
+        location.reload();
+      } else {
+        alert("เกิดข้อผิดพลาด: " + result.message);
+      }
+      confirmBtn.textContent = "ยืนยันการโอน";
+      confirmBtn.disabled = false;
+    };
+    reader.readAsDataURL(slipFile);
+  });
+</script>
+
+</body>
+</html>
